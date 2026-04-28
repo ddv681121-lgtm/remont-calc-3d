@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>РПКМ · 3D-конструктор ремонта</title>
+    <meta name="description" content="Интерактивный 3D-конфигуратор ремонта с AI-сметчиком. Соберите ремонт прямо на модели квартиры.">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Manrope:wght@600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="css/main.css">
+    <script type="importmap">
+    {
+        "imports": {
+            "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+            "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+        }
+    }
+    </script>
+</head>
+<body>
+
+<header class="topbar">
+    <div class="topbar-left">
+        <a href="#" class="logo">
+            <span class="logo-mark">Р</span>
+            <span class="logo-text">РПКМ <span class="logo-tag">3D</span></span>
+        </a>
+        <div class="loc-pill" title="Локация влияет на расчёт логистики">
+            <span class="loc-icon">📍</span> г. Москва
+        </div>
+    </div>
+    <div class="topbar-right">
+        <span class="topbar-phone" title="(демо)">📞 8 (495) XXX-XX-XX</span>
+        <a href="#" class="topbar-link" onclick="alert('B2B-кабинет — в основном проекте remont-calc'); return false;">🔒 Вход для B2B</a>
+    </div>
+</header>
+
+<main class="workspace">
+    <!-- LEFT: 3D scene -->
+    <section class="scene-panel">
+        <div class="scene-toolbar">
+            <button class="tool-btn active" id="btn-iso" title="Изометрия">
+                <span>👁</span> 3D
+            </button>
+            <button class="tool-btn" id="btn-top" title="Вид сверху">
+                <span>📐</span> План
+            </button>
+            <button class="tool-btn" id="btn-engineering" title="Инженерия">
+                <span>⚙️</span> Инженерия
+            </button>
+        </div>
+        <div id="scene-container" class="scene-container">
+            <div id="hotspots" class="hotspots-layer"></div>
+        </div>
+        <div class="scene-hint">
+            Кликайте на точки на модели, чтобы выбрать материалы. Перетаскивайте — крутить камеру.
+        </div>
+    </section>
+
+    <!-- RIGHT: pricing + AI chat -->
+    <aside class="side-panel">
+        <!-- Price widget -->
+        <div class="price-widget">
+            <div class="price-label">Ориентировочная стоимость</div>
+            <div class="price-value">
+                <span id="price-low">—</span> <span class="price-dash">—</span> <span id="price-high">—</span>
+            </div>
+            <div class="price-sub">
+                <span id="price-permeter">—</span> · <span id="price-days">—</span>
+            </div>
+            <div class="price-avatar-row">
+                <span class="price-avatar-label">Сегмент:</span>
+                <span class="avatar-tag" id="avatar">—</span>
+            </div>
+        </div>
+
+        <!-- AI chat -->
+        <div class="chat">
+            <div class="chat-list" id="chat-list"></div>
+            <div class="chat-suggests">
+                <button class="suggest" data-prompt="Сделай мне стены под покраску и паркет">Стены под покраску + паркет</button>
+                <button class="suggest" data-prompt="Хочу шумоизоляцию и натяжной потолок">Шумоизоляция + натяжной</button>
+                <button class="suggest" data-prompt="Премиум-вариант: мрамор, лепнина, умный дом">Премиум-комплект</button>
+            </div>
+            <form class="chat-form" id="chat-form" onsubmit="event.preventDefault();">
+                <input id="chat-input" type="text" placeholder="Напишите, что хотите сделать с ремонтом..." autocomplete="off">
+                <button id="btn-settings" type="button" class="icon-btn" title="Настройки API">⚙️</button>
+                <button id="chat-send" type="button" class="send-btn" title="Отправить">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M5 12h14M13 5l7 7-7 7"/></svg>
+                </button>
+            </form>
+        </div>
+    </aside>
+</main>
+
+<!-- Bottom strip: spec breakdown + CTA -->
+<footer class="bottom-bar">
+    <div class="spec-summary">
+        <div class="spec-row"><span class="spec-key">Пол:</span><span class="spec-val" id="spec-floor">—</span></div>
+        <div class="spec-row"><span class="spec-key">Стены:</span><span class="spec-val" id="spec-walls">—</span></div>
+        <div class="spec-row"><span class="spec-key">Потолок:</span><span class="spec-val" id="spec-ceiling">—</span></div>
+        <div class="spec-row"><span class="spec-key">Инженерия:</span><span class="spec-val" id="spec-addons">—</span></div>
+    </div>
+    <div class="spec-bar">
+        <div class="bar">
+            <div id="bar-works" class="bar-seg seg-works">35% работы</div>
+            <div id="bar-rough" class="bar-seg seg-rough">20% черновые</div>
+            <div id="bar-finish" class="bar-seg seg-finish">45% чистовые</div>
+        </div>
+        <div class="bar-amounts">
+            <span><span class="dot dot-works"></span>Работы: <strong id="breakdown-works">—</strong></span>
+            <span><span class="dot dot-rough"></span>Черновые: <strong id="breakdown-rough">—</strong></span>
+            <span><span class="dot dot-finish"></span>Чистовые: <strong id="breakdown-finish">—</strong></span>
+        </div>
+    </div>
+    <button id="btn-lead" class="cta-btn">
+        <span>📅</span> Зафиксировать стоимость и вызвать инженера
+    </button>
+</footer>
+
+<!-- Material picker overlay -->
+<div id="picker" class="picker-overlay hidden"></div>
+
+<!-- Settings modal -->
+<div id="settings-modal" class="modal hidden">
+    <div class="modal-back" onclick="document.getElementById('settings-modal').classList.add('hidden')"></div>
+    <div class="modal-card">
+        <div class="modal-head">
+            <h3>Настройки AI</h3>
+            <button id="s-close" class="icon-btn-sm">✕</button>
+        </div>
+        <div class="modal-body">
+            <div class="field">
+                <label>API-ключ Neuroapi</label>
+                <span class="hint">Получить: <a href="https://neuroapi.host" target="_blank" rel="noopener">neuroapi.host</a>. Хранится только у тебя в браузере.</span>
+                <input type="password" id="s-key" placeholder="sk-...">
+            </div>
+            <div class="field">
+                <label>Модель</label>
+                <select id="s-model">
+                    <option value="gpt-4o-mini">GPT-4o mini · быстрая, дешёвая</option>
+                    <option value="gpt-4o">GPT-4o · умная</option>
+                    <option value="gpt-4.1">GPT-4.1</option>
+                    <option value="claude-sonnet-4-5">Claude Sonnet 4.5</option>
+                </select>
+            </div>
+            <button class="primary-btn" id="s-save">Сохранить</button>
+        </div>
+    </div>
+</div>
+
+<!-- Lead modal -->
+<div id="lead-modal" class="modal hidden">
+    <div class="modal-back" onclick="document.getElementById('lead-modal').classList.add('hidden')"></div>
+    <div class="modal-card">
+        <div class="modal-head">
+            <h3>Запись на бесплатный замер</h3>
+            <button id="lead-close" class="icon-btn-sm">✕</button>
+        </div>
+        <div class="modal-body">
+            <div id="lead-summary" class="lead-summary"></div>
+            <form id="lead-form">
+                <div class="field">
+                    <label>Имя</label>
+                    <input id="lead-name" type="text" placeholder="Как к вам обращаться" required>
+                </div>
+                <div class="field">
+                    <label>Телефон</label>
+                    <input id="lead-phone" type="tel" placeholder="+7 (___) ___-__-__" required>
+                </div>
+                <div class="lead-error" id="lead-error"></div>
+                <button class="primary-btn" type="submit">Записаться на замер</button>
+                <p class="hint" style="text-align:center;margin-top:8px;">Это демо — заявка сохраняется только в вашем браузере</p>
+            </form>
+            <div id="lead-success" class="lead-success hidden">
+                <div class="success-mark">✓</div>
+                <h4>Заявка принята!</h4>
+                <p>Куратор свяжется с вами в течение рабочего дня для согласования удобного времени замера.</p>
+                <p class="hint">Заявка №<span id="lead-success-id">—</span></p>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

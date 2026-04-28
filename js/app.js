@@ -1,8 +1,8 @@
 // Main application controller
-import { initScene, applyMaterial, setAddOns, setView } from './scene.js';
+import { initScene, applyMaterial, setAddOns, setView, rebuildStudio } from './scene.js';
 import {
     FLOOR_MATERIALS, WALL_MATERIALS, CEILING_MATERIALS, ENGINEERING,
-    DEFAULT_SELECTION, STUDIO,
+    DEFAULT_SELECTION, STUDIO, setStudioArea,
 } from './materials.js';
 import { calculate, formatRub, formatRubFull, formatDays } from './pricing.js';
 import { askAI, mergeAIIntoSelection, loadSettings, saveSettings } from './ai.js';
@@ -12,17 +12,16 @@ const state = {
     selection: { ...DEFAULT_SELECTION },
     chatHistory: [],
     isThinking: false,
+    area: 30,
 };
 
 // === Material picker ===
-
 const PICKER_DICTS = {
     floor: FLOOR_MATERIALS,
     walls: WALL_MATERIALS,
     ceiling: CEILING_MATERIALS,
     engineering: ENGINEERING,
 };
-
 const PICKER_TITLES = {
     floor: 'Покрытие пола',
     walls: 'Отделка стен',
@@ -35,13 +34,12 @@ function openPicker(surface, screenPos) {
     overlay.classList.remove('hidden');
     const dict = surface === 'engineering' ? ENGINEERING : PICKER_DICTS[surface];
     if (!dict) return;
-
     const isMulti = surface === 'engineering';
 
     const items = Object.entries(dict).map(([id, m]) => {
         const selected = isMulti
             ? state.selection.addOns.includes(id)
-            : state.selection[surface === 'walls' ? 'walls' : surface] === id;
+            : state.selection[surface] === id;
         return `
             <button class="picker-item ${selected ? 'selected' : ''}" data-id="${id}">
                 <div class="picker-item-icon">${m.emoji || '•'}</div>
@@ -65,7 +63,6 @@ function openPicker(surface, screenPos) {
         </div>
     `;
 
-    // Position adjustment if off-screen
     requestAnimationFrame(() => {
         const card = overlay.querySelector('.picker-card');
         if (!card) return;
@@ -73,6 +70,7 @@ function openPicker(surface, screenPos) {
         const vw = window.innerWidth, vh = window.innerHeight;
         if (rect.right > vw - 10) card.style.left = (vw - rect.width - 10) + 'px';
         if (rect.bottom > vh - 10) card.style.top = (vh - rect.height - 10) + 'px';
+        if (rect.left < 10) card.style.left = '10px';
     });
 
     $('picker-close').addEventListener('click', closePicker);
@@ -84,10 +82,9 @@ function openPicker(surface, screenPos) {
                 if (idx >= 0) state.selection.addOns.splice(idx, 1);
                 else state.selection.addOns.push(id);
                 applySelection();
-                openPicker(surface, screenPos); // re-render
+                openPicker(surface, screenPos);
             } else {
-                if (surface === 'walls') state.selection.walls = id;
-                else state.selection[surface] = id;
+                state.selection[surface] = id;
                 applySelection();
                 pushSystemNote(`Обновил ${surfaceLabelGenitive(surface)}: ${dict[id].name}.`);
                 closePicker();
@@ -123,31 +120,53 @@ function applySelection() {
     renderRightPanel();
 }
 
+function animateNumber(el, fromText, toValue, formatter) {
+    const fromMatch = fromText.match(/[\d.,]+/);
+    const fromValue = fromMatch ? parseFloat(fromMatch[0].replace(',', '.').replace(/[^\d.]/g, '')) : 0;
+    const target = toValue;
+    const duration = 320;
+    const start = performance.now();
+    function step(now) {
+        const t = Math.min(1, (now - start) / duration);
+        const eased = 1 - Math.pow(1 - t, 3);
+        const v = fromValue + (target - fromValue) * eased;
+        el.textContent = formatter(v);
+        if (t < 1) requestAnimationFrame(step);
+        else el.textContent = formatter(target);
+    }
+    requestAnimationFrame(step);
+}
+
 function renderRightPanel() {
     const calc = calculate(state.selection);
 
-    // Price widget
-    $('price-low').textContent = formatRub(calc.low);
-    $('price-high').textContent = formatRub(calc.high);
+    animateNumber($('price-low'),  $('price-low').textContent,  calc.low,  formatRub);
+    animateNumber($('price-high'), $('price-high').textContent, calc.high, formatRub);
+
     $('price-permeter').textContent = `${calc.lowPerM2.toLocaleString('ru-RU')}–${calc.highPerM2.toLocaleString('ru-RU')} ₽/м²`;
     $('price-days').textContent = formatDays(calc.days);
+    $('price-area').textContent = `${calc.areas.floor.toFixed(1)} м² · ${STUDIO.width}×${STUDIO.depth} м`;
 
-    // Avatar tag
     const avatar = $('avatar');
     avatar.textContent = `${calc.avatar.name} · ${calc.avatar.segment}`;
-    avatar.style.background = calc.avatar.color + '15';
+    avatar.style.background = calc.avatar.color + '22';
     avatar.style.color = calc.avatar.color;
-    avatar.style.borderColor = calc.avatar.color + '40';
+    avatar.style.borderColor = calc.avatar.color + '60';
+    avatar.style.boxShadow = `0 0 16px ${calc.avatar.color}30`;
 
-    // Spec list
     $('spec-floor').textContent = calc.selection.floor;
     $('spec-walls').textContent = calc.selection.walls;
     $('spec-ceiling').textContent = calc.selection.ceiling;
-    const addEl = $('spec-addons');
-    if (calc.addOns.length === 0) addEl.innerHTML = '<span style="color:var(--gray-500);">— не выбрано</span>';
-    else addEl.innerHTML = calc.addOns.map(a => `<span class="chip">${a.name} · ${formatRub(a.cost)}</span>`).join(' ');
 
-    // Breakdown bar
+    const addEl = $('spec-addons');
+    if (calc.addOns.length === 0) {
+        addEl.innerHTML = '<span class="spec-empty">— ничего не выбрано</span>';
+    } else {
+        addEl.innerHTML = calc.addOns.map(a =>
+            `<span class="chip">${a.name} · ${formatRub(a.cost)}</span>`
+        ).join(' ');
+    }
+
     const total = calc.subtotal;
     const works = Math.round(calc.breakdown.works / total * 100);
     const rough = Math.round(calc.breakdown.rough / total * 100);
@@ -155,9 +174,9 @@ function renderRightPanel() {
     $('bar-works').style.flex = works;
     $('bar-rough').style.flex = rough;
     $('bar-finish').style.flex = finish;
-    $('bar-works').textContent = `${works}% работы`;
-    $('bar-rough').textContent = `${rough}% черновые`;
-    $('bar-finish').textContent = `${finish}% чистовые`;
+    $('bar-works').textContent = `${works}%`;
+    $('bar-rough').textContent = `${rough}%`;
+    $('bar-finish').textContent = `${finish}%`;
 
     $('breakdown-works').textContent = formatRubFull(calc.breakdown.works);
     $('breakdown-rough').textContent = formatRubFull(calc.breakdown.rough);
@@ -211,7 +230,6 @@ async function handleUserMessage(text) {
         const resp = await askAI(text, state.chatHistory);
         typing.remove();
 
-        // Apply changes
         const before = JSON.stringify(state.selection);
         state.selection = mergeAIIntoSelection(state.selection, resp);
         const after = JSON.stringify(state.selection);
@@ -223,7 +241,7 @@ async function handleUserMessage(text) {
         typing.remove();
         if (err.message === 'NO_KEY') {
             openSettings();
-            pushChatBubble('bot', 'Сначала введи API-ключ Neuroapi в настройках (значок ⚙️ справа от поля ввода).', { system: true });
+            pushChatBubble('bot', 'Сначала введите API-ключ Neuroapi (значок ⚙️ справа от поля ввода).', { system: true });
         } else {
             pushChatBubble('bot', `Ошибка: ${err.message}`, { system: true });
         }
@@ -254,7 +272,7 @@ function saveSettingsForm() {
     closeSettings();
 }
 
-// === Submit lead (mock) ===
+// === Lead ===
 
 function openLeadModal() {
     $('lead-modal').classList.remove('hidden');
@@ -263,6 +281,7 @@ function openLeadModal() {
         <div class="lead-line"><span>Стоимость:</span><strong>${formatRub(calc.low)} – ${formatRub(calc.high)}</strong></div>
         <div class="lead-line"><span>Срок:</span><strong>${formatDays(calc.days)}</strong></div>
         <div class="lead-line"><span>Сегмент:</span><strong>${calc.avatar.name} · ${calc.avatar.segment}</strong></div>
+        <div class="lead-line"><span>Площадь:</span><strong>${calc.areas.floor.toFixed(1)} м²</strong></div>
     `;
 }
 
@@ -276,12 +295,11 @@ function submitLead(e) {
         $('lead-error').textContent = 'Введите имя и корректный телефон';
         return;
     }
-    // Save lead locally (demo)
     const calc = calculate(state.selection);
     const lead = {
         id: 'lead-' + Date.now(),
         timestamp: new Date().toISOString(),
-        name, phone,
+        name, phone, area: state.area,
         selection: state.selection,
         result: calc,
     };
@@ -290,25 +308,45 @@ function submitLead(e) {
         all.unshift(lead);
         localStorage.setItem('rpkm3d-leads', JSON.stringify(all));
     } catch {}
-
     $('lead-form').style.display = 'none';
     $('lead-success').classList.remove('hidden');
     $('lead-success-id').textContent = lead.id.slice(-6).toUpperCase();
+}
+
+// === Area / room size ===
+
+function changeArea(area) {
+    state.area = area;
+    setStudioArea(area);
+    rebuildStudio();
+    // re-apply current materials (rebuild reset them to defaults? no, scene keeps currentSelection)
+    applyMaterial('floor', state.selection.floor);
+    applyMaterial('walls', state.selection.walls);
+    applyMaterial('ceiling', state.selection.ceiling);
+    renderRightPanel();
+    $('area-display').textContent = `${area} м²`;
+}
+
+// === View toggle ===
+
+function setActiveView(mode) {
+    setView(mode);
+    document.querySelectorAll('.tool-btn-view').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.view === mode);
+    });
+    $('scene-container').dataset.view = mode;
 }
 
 // === Init ===
 
 function init() {
     initScene({
-        onClick: (surface, screenPos) => {
-            // Map "ceiling" hotspot into engineering picker if user holds shift? No, keep it simple.
-            openPicker(surface, screenPos);
-        },
+        onClick: (surface, screenPos) => openPicker(surface, screenPos),
     });
 
     applySelection();
 
-    // Chat UI
+    // Chat
     const sendMsg = () => {
         const inp = $('chat-input');
         const text = inp.value.trim();
@@ -323,15 +361,33 @@ function init() {
         if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMsg(); }
     });
 
-    // Engineering button (separate from 3D hotspots — opens add-on picker)
+    // Engineering button
     $('btn-engineering').addEventListener('click', () => {
-        const rect = $('btn-engineering').getBoundingClientRect();
-        openPicker('engineering', { x: rect.left, y: rect.bottom + 6 });
+        const r = $('btn-engineering').getBoundingClientRect();
+        openPicker('engineering', { x: r.left, y: r.bottom + 6 });
     });
 
-    // Camera buttons
-    $('btn-iso').addEventListener('click', () => setView('iso'));
-    $('btn-top').addEventListener('click', () => setView('top'));
+    // View toggles
+    $('btn-iso').addEventListener('click', () => setActiveView('iso'));
+    $('btn-plan').addEventListener('click', () => setActiveView('plan'));
+
+    // Area slider
+    const areaInput = $('area-slider');
+    const areaNum = $('area-number');
+    const onArea = (v) => {
+        const a = Math.max(20, Math.min(150, parseInt(v) || 30));
+        areaInput.value = a;
+        areaNum.value = a;
+        $('area-display').textContent = `${a} м²`;
+        changeArea(a);
+    };
+    areaInput.addEventListener('input', (e) => {
+        const a = parseInt(e.target.value);
+        areaNum.value = a;
+        $('area-display').textContent = `${a} м²`;
+    });
+    areaInput.addEventListener('change', (e) => onArea(e.target.value));
+    areaNum.addEventListener('change', (e) => onArea(e.target.value));
 
     // Settings
     $('btn-settings').addEventListener('click', openSettings);
@@ -351,17 +407,15 @@ function init() {
         });
     });
 
-    // Welcome message
     pushChatBubble('bot',
-        'Привет! Я ваш AI-сметчик. Кликайте на 3D-модель слева, чтобы менять материалы, или просто напишите мне: «У меня двушка 60 квадратов, нужны паркет и тёплый пол в ванной».'
+        'Привет! Я ваш AI-сметчик. Кликайте на 3D-модель слева, чтобы менять материалы, или просто напишите мне: «Хочу паркет, краску на стенах и тёплый пол в санузле».'
     );
 
-    // Show settings once if no key
     const s = loadSettings();
     if (!s.apiKey) {
         setTimeout(() => {
             pushChatBubble('bot',
-                'Чтобы я мог отвечать — добавьте ваш API-ключ Neuroapi в настройках (⚙️ справа от поля ввода). Без ключа можно собирать ремонт кликами по 3D.',
+                'Чтобы я мог отвечать — добавьте API-ключ Neuroapi в настройках (⚙️ справа от поля ввода).',
                 { system: true }
             );
         }, 1500);

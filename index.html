@@ -3,11 +3,11 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>РПКМ · 3D-конструктор ремонта</title>
+    <title>РПКМ · 3D AI-конструктор ремонта</title>
     <meta name="description" content="Интерактивный 3D-конфигуратор ремонта с AI-сметчиком. Соберите ремонт прямо на модели квартиры.">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Manrope:wght@600;700;800&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Manrope:wght@600;700;800;900&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="css/main.css">
     <script type="importmap">
     {
@@ -23,38 +23,60 @@
 <header class="topbar">
     <div class="topbar-left">
         <a href="#" class="logo">
-            <span class="logo-mark">Р</span>
-            <span class="logo-text">РПКМ <span class="logo-tag">3D</span></span>
+            <span class="logo-mark">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                    <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>
+                </svg>
+            </span>
+            <span class="logo-text">РПКМ <span class="logo-tag">3D · AI</span></span>
         </a>
         <div class="loc-pill" title="Локация влияет на расчёт логистики">
-            <span class="loc-icon">📍</span> г. Москва
+            <span>📍</span> г. Москва
         </div>
     </div>
     <div class="topbar-right">
-        <span class="topbar-phone" title="(демо)">📞 8 (495) XXX-XX-XX</span>
+        <span class="topbar-phone">📞 8 (495) XXX-XX-XX</span>
         <a href="#" class="topbar-link" onclick="alert('B2B-кабинет — в основном проекте remont-calc'); return false;">🔒 Вход для B2B</a>
     </div>
 </header>
 
 <main class="workspace">
     <!-- LEFT: 3D scene -->
-    <section class="scene-panel">
-        <div class="scene-toolbar">
-            <button class="tool-btn active" id="btn-iso" title="Изометрия">
-                <span>👁</span> 3D
+    <section class="scene-panel" id="scene-container" data-view="iso">
+        <!-- Top-left: view toggles -->
+        <div class="scene-toolbar scene-toolbar-tl">
+            <button class="tool-btn tool-btn-view active" id="btn-iso" data-view="iso" title="Изометрия 3D">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>
+                <span>3D вид</span>
             </button>
-            <button class="tool-btn" id="btn-top" title="Вид сверху">
-                <span>📐</span> План
+            <button class="tool-btn tool-btn-view" id="btn-plan" data-view="plan" title="Чертёж сверху">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 21V9"/></svg>
+                <span>План</span>
             </button>
-            <button class="tool-btn" id="btn-engineering" title="Инженерия">
+        </div>
+
+        <!-- Top-right: area slider + engineering -->
+        <div class="scene-toolbar scene-toolbar-tr">
+            <div class="area-control">
+                <label class="area-label">
+                    <span>📐 Площадь</span>
+                    <span class="area-display" id="area-display">30 м²</span>
+                </label>
+                <div class="area-slider-row">
+                    <input type="range" class="area-slider" id="area-slider" min="20" max="150" step="1" value="30">
+                    <input type="number" class="area-number" id="area-number" min="20" max="150" value="30">
+                </div>
+            </div>
+            <button class="tool-btn tool-btn-cta" id="btn-engineering" title="Добавить инженерные системы">
                 <span>⚙️</span> Инженерия
             </button>
         </div>
-        <div id="scene-container" class="scene-container">
-            <div id="hotspots" class="hotspots-layer"></div>
-        </div>
+
+        <div id="hotspots" class="hotspots-layer"></div>
+
+        <!-- Bottom hint -->
         <div class="scene-hint">
-            Кликайте на точки на модели, чтобы выбрать материалы. Перетаскивайте — крутить камеру.
+            <span>👆</span> Кликайте на пульсирующие точки · перетаскивайте для вращения
         </div>
     </section>
 
@@ -62,12 +84,27 @@
     <aside class="side-panel">
         <!-- Price widget -->
         <div class="price-widget">
-            <div class="price-label">Ориентировочная стоимость</div>
-            <div class="price-value">
-                <span id="price-low">—</span> <span class="price-dash">—</span> <span id="price-high">—</span>
+            <div class="price-label">
+                <span class="dot-live"></span> Расчёт в реальном времени
             </div>
-            <div class="price-sub">
-                <span id="price-permeter">—</span> · <span id="price-days">—</span>
+            <div class="price-value">
+                <span id="price-low">—</span>
+                <span class="price-dash">—</span>
+                <span id="price-high">—</span>
+            </div>
+            <div class="price-meta">
+                <div class="price-meta-item">
+                    <div class="price-meta-key">за м²</div>
+                    <div class="price-meta-val" id="price-permeter">—</div>
+                </div>
+                <div class="price-meta-item">
+                    <div class="price-meta-key">срок</div>
+                    <div class="price-meta-val" id="price-days">—</div>
+                </div>
+                <div class="price-meta-item">
+                    <div class="price-meta-key">площадь</div>
+                    <div class="price-meta-val" id="price-area">—</div>
+                </div>
             </div>
             <div class="price-avatar-row">
                 <span class="price-avatar-label">Сегмент:</span>
@@ -77,49 +114,60 @@
 
         <!-- AI chat -->
         <div class="chat">
+            <div class="chat-header">
+                <div class="chat-header-icon">🤖</div>
+                <div>
+                    <div class="chat-header-title">AI-сметчик</div>
+                    <div class="chat-header-sub">Понимает естественный язык</div>
+                </div>
+            </div>
             <div class="chat-list" id="chat-list"></div>
             <div class="chat-suggests">
-                <button class="suggest" data-prompt="Сделай мне стены под покраску и паркет">Стены под покраску + паркет</button>
-                <button class="suggest" data-prompt="Хочу шумоизоляцию и натяжной потолок">Шумоизоляция + натяжной</button>
-                <button class="suggest" data-prompt="Премиум-вариант: мрамор, лепнина, умный дом">Премиум-комплект</button>
+                <button class="suggest" data-prompt="Сделай мне стены под покраску и паркет">🎨 Краска + паркет</button>
+                <button class="suggest" data-prompt="Хочу шумоизоляцию и натяжной потолок">🔇 Шумоизоляция</button>
+                <button class="suggest" data-prompt="Премиум-вариант: мрамор, лепнина, умный дом">💎 Премиум</button>
             </div>
             <form class="chat-form" id="chat-form" onsubmit="event.preventDefault();">
-                <input id="chat-input" type="text" placeholder="Напишите, что хотите сделать с ремонтом..." autocomplete="off">
+                <input id="chat-input" type="text" placeholder="Опишите ремонт своими словами..." autocomplete="off">
                 <button id="btn-settings" type="button" class="icon-btn" title="Настройки API">⚙️</button>
                 <button id="chat-send" type="button" class="send-btn" title="Отправить">
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M5 12h14M13 5l7 7-7 7"/></svg>
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M5 12h14M13 5l7 7-7 7"/></svg>
                 </button>
             </form>
         </div>
     </aside>
 </main>
 
-<!-- Bottom strip: spec breakdown + CTA -->
+<!-- Bottom strip -->
 <footer class="bottom-bar">
     <div class="spec-summary">
-        <div class="spec-row"><span class="spec-key">Пол:</span><span class="spec-val" id="spec-floor">—</span></div>
-        <div class="spec-row"><span class="spec-key">Стены:</span><span class="spec-val" id="spec-walls">—</span></div>
-        <div class="spec-row"><span class="spec-key">Потолок:</span><span class="spec-val" id="spec-ceiling">—</span></div>
-        <div class="spec-row"><span class="spec-key">Инженерия:</span><span class="spec-val" id="spec-addons">—</span></div>
+        <div class="spec-row"><span class="spec-key">Пол</span><span class="spec-val" id="spec-floor">—</span></div>
+        <div class="spec-row"><span class="spec-key">Стены</span><span class="spec-val" id="spec-walls">—</span></div>
+        <div class="spec-row"><span class="spec-key">Потолок</span><span class="spec-val" id="spec-ceiling">—</span></div>
+        <div class="spec-row spec-row-wide"><span class="spec-key">Инженерия</span><span class="spec-val" id="spec-addons">—</span></div>
     </div>
     <div class="spec-bar">
         <div class="bar">
-            <div id="bar-works" class="bar-seg seg-works">35% работы</div>
-            <div id="bar-rough" class="bar-seg seg-rough">20% черновые</div>
-            <div id="bar-finish" class="bar-seg seg-finish">45% чистовые</div>
+            <div id="bar-works" class="bar-seg seg-works">35%</div>
+            <div id="bar-rough" class="bar-seg seg-rough">20%</div>
+            <div id="bar-finish" class="bar-seg seg-finish">45%</div>
         </div>
         <div class="bar-amounts">
-            <span><span class="dot dot-works"></span>Работы: <strong id="breakdown-works">—</strong></span>
-            <span><span class="dot dot-rough"></span>Черновые: <strong id="breakdown-rough">—</strong></span>
-            <span><span class="dot dot-finish"></span>Чистовые: <strong id="breakdown-finish">—</strong></span>
+            <span><span class="dot dot-works"></span>Работы <strong id="breakdown-works">—</strong></span>
+            <span><span class="dot dot-rough"></span>Черновые <strong id="breakdown-rough">—</strong></span>
+            <span><span class="dot dot-finish"></span>Чистовые <strong id="breakdown-finish">—</strong></span>
         </div>
     </div>
     <button id="btn-lead" class="cta-btn">
-        <span>📅</span> Зафиксировать стоимость и вызвать инженера
+        <span>📅</span>
+        <span class="cta-label">
+            <span class="cta-line-1">Зафиксировать стоимость</span>
+            <span class="cta-line-2">и вызвать инженера →</span>
+        </span>
     </button>
 </footer>
 
-<!-- Material picker overlay -->
+<!-- Picker overlay -->
 <div id="picker" class="picker-overlay hidden"></div>
 
 <!-- Settings modal -->
@@ -127,7 +175,7 @@
     <div class="modal-back" onclick="document.getElementById('settings-modal').classList.add('hidden')"></div>
     <div class="modal-card">
         <div class="modal-head">
-            <h3>Настройки AI</h3>
+            <h3>Настройки AI-сметчика</h3>
             <button id="s-close" class="icon-btn-sm">✕</button>
         </div>
         <div class="modal-body">
@@ -171,12 +219,12 @@
                 </div>
                 <div class="lead-error" id="lead-error"></div>
                 <button class="primary-btn" type="submit">Записаться на замер</button>
-                <p class="hint" style="text-align:center;margin-top:8px;">Это демо — заявка сохраняется только в вашем браузере</p>
+                <p class="hint" style="text-align:center;margin-top:8px;">Это демо — заявка сохраняется только в браузере</p>
             </form>
             <div id="lead-success" class="lead-success hidden">
                 <div class="success-mark">✓</div>
                 <h4>Заявка принята!</h4>
-                <p>Куратор свяжется с вами в течение рабочего дня для согласования удобного времени замера.</p>
+                <p>Куратор свяжется с вами в течение рабочего дня.</p>
                 <p class="hint">Заявка №<span id="lead-success-id">—</span></p>
             </div>
         </div>
